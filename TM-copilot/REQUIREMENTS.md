@@ -2,36 +2,52 @@
 
 | Attribute | Value |
 |---|---|
-| Document | TM-Copilot Requirements Specification |
-| Version | 1.0 |
-| Baseline | **BL-1** ("Ex2 stage": char-level GPT + validator + pytest) |
+| Document | TM-Copilot Requirements Specification (user + system requirements) |
+| Version | 1.1 (changed, not yet validated; last validated: 1.0) |
+| Baseline | **BL-1** (Release R1: order generator, validator, automated tests) |
 | Date | 2026-12-22 |
-| Status | Content: complete for BL-1 · Validation: by tests where marked · Agreement: author only |
+| Status | Content: complete for R1 · Validation: by automated tests where marked · Agreement: pending CCB review |
 | Method | TORE levels (Project → Business → Interaction → System), IREB context analysis, attribute scheme, MoSCoW + Wiegers prioritization, trace matrix, change management |
 
-**Sentence convention (Rupp-style template):**
-"The system **shall** …" = Must · "The system **should** …" = Should · "The system **may** …" = Could.
-Every requirement has a unique ID that never changes: `FR` = functional, `QR` = quality, `CO` = constraint, `BR` = business rule.
+**Sentence convention:**
+"The system **shall** …" = Must · "The system **should** …" = Should · "The system **may** …" = Could · "The system **will** …" = planned for a later release · "The system **can** …" = idea, not yet planned (see waiting room, Section 15).
+
+**Sentence template:** `[When <condition>,] THE SYSTEM <name> SHALL|SHOULD|MAY <process> | PROVIDE <whom> WITH THE ABILITY TO <process> | BE ABLE TO <process> <object> <details>`. State-driven requirements may use the EARS form `While <state>, the <system> shall <response>`.
+
+**Writing rules:** one requirement per sentence (no "and" between two demands); active voice; no weak words (*fast, several, sufficient, appropriate, usual, about, to be determined*): every quality requirement carries a number; each requirement has a source and, where it is not obvious, a rationale (marked *Rationale:*); terms are used as defined in the glossary (Section 11).
+Every requirement has a unique ID that never changes: `G` = goal, `BR` = business rule, `FR` = functional, `QR` = quality, `CO` = constraint.
+
+**User vs. developer requirements.** Sections 1–4 describe the problem from the users' view (user requirements). Section 5 describes what the system must do (developer/system requirements). Every system requirement traces back to a goal, business rule, persona or change request (Section 7).
 
 ---
 
 ## 1. Project level (TORE)
 
 ### 1.1 Topic
-TM-Copilot is a small generative AI system for SAP Transportation Management (TM). It drafts freight-order messages, checks them against business rules and measures how often the AI produces valid output. It is built in stages, one stage per course exercise (Ex2 GPT → Ex3 LoRA → Ex4 DeepEval → Ex6 RAG → agent).
+TM-Copilot is a generative AI assistant for transportation management (TM). It drafts freight-order messages, checks every draft against the business rules, and measures how often the AI produces valid output. It is delivered in incremental releases (Section 1.5).
 
 ### 1.2 Stakeholders (onion model)
 
-| Layer | Stakeholder | Interest / goal | Source of requirements? |
+| Layer | Stakeholder | Role | Interest / goal | Influence | Source of requirements? |
+|---|---|---|---|---|---|
+| The system | TM-Copilot (model + validator) | – | – | – | – |
+| Directly affected (users) | **TM planner / dispatcher** | Primary user, daily use | Gets correct freight-order drafts quickly | High | Yes (persona P1) |
+| Directly affected (users) | **QA engineer for AI features** | Signs off releases | Can measure and test AI output quality | High | Yes (persona P2) |
+| Directly affected (system actor) | **AI agent** (release R5) | Calls TM-Copilot as a tool | Needs machine-checkable output | Medium | Yes |
+| Containing system | **Development team / ML engineer** | Builds, trains, maintains | Understandable code, fast tests, runs on local hardware | Medium | Yes |
+| Containing system | **Product owner** | Prioritizes backlog, chairs CCB | Value per release | High | Yes |
+| Containing system | Transportation management system (target landscape, e.g. SAP S/4HANA TM) | Receives orders later | Fixed order schema, no invalid orders | High | Yes, as constraint |
+| Wider environment | Carriers (DHL, DB Schenker, …) | Receive orders | Correct orders | Low | Indirect |
+| Wider environment | Data protection officer | Compliance | No real customer data in training | Medium | Yes, as constraint (CO-03) |
+
+**Importance/influence matrix** (scale 1–5; importance = how much the success of the system depends on the stakeholder's needs; influence = power over the project).
+
+| Quadrant | Stakeholders | Imp. / Infl. | Handling |
 |---|---|---|---|
-| The system | TM-Copilot (model + validator) | – | – |
-| Directly affected (users) | **TM planner / dispatcher** | Gets correct freight-order drafts quickly | Yes (persona P1) |
-| Directly affected (users) | **QA engineer for AI features** | Can measure and test AI output quality | Yes (persona P2) |
-| Directly affected (system actor) | **AI agent (future)** | Calls TM-Copilot as a tool; needs machine-checkable output | Yes (later stage) |
-| Containing system | **Developer (student)** | Understandable code, fast tests, runs on a laptop | Yes |
-| Containing system | SAP S/4HANA TM (target landscape) | Fixed order schema, no invalid orders | Yes, as constraint |
-| Wider environment | Lecturer / interviewer | Can see RE, testing and ML knowledge | Yes (goal G4) |
-| Wider environment | Carriers (DHL, DB Schenker, …) | Receive correct orders | Indirect |
+| A: high importance, high influence | Product owner, QA engineer | 5/5, 4/4 | Manage closely: part of the CCB, sign off every baseline. |
+| B: high importance, low influence | TM planner, AI agent (R5) | 5/2, 4/1 | Protect their interests: show generated drafts (prototype reviews), represent the planner in the CCB. |
+| C: low importance, high influence | Development team / ML engineer, TM system owner | 2/4, 2/4 | Give the rationale for each requirement so they do not block it; agree constraints early (CO-01…CO-04). |
+| D: low importance, low influence | Carriers, data protection officer | 1/1, 2/2 | Inform: document format (Section 3.4) and the synthetic-data rule (CO-03). |
 
 ### 1.3 Goals
 
@@ -41,10 +57,40 @@ TM-Copilot is a small generative AI system for SAP Transportation Management (TM
 | G2 | **Never pass an invalid order on silently.** Every AI output is checked. |
 | G3 | Make AI quality measurable (validity rate, loss) and repeatable. |
 
+**Goal tree (AND/OR refinement).** A goal is reached when *all* AND-children are reached, or *one* OR-child.
+
+```mermaid
+graph TD
+  G1["G1 Less manual order entry"] -->|AND| G1a["Drafts are generated (FR-05, FR-06)"]
+  G1 -->|AND| G1b["Drafts are mostly valid (QR-01)"]
+  G2["G2 No invalid order passes silently"] -->|AND| G2a["Every draft is validated (FR-07)"]
+  G2 -->|AND| G2b["Validator never crashes (FR-08)"]
+  G2 -->|AND| G2c["A person confirms (CO-05)"]
+  G1b -->|OR| T1["Low temperature T = 0.5"]
+  G1b -->|OR| T2["More training / larger model (R2+)"]
+  G3["G3 Quality measurable and repeatable"] -->|AND| G3a["Validity rate is reported (FR-09)"]
+  G3 -->|AND| G3b["Same seed → same data (FR-02)"]
+  G3 -->|AND| G3c["Automated tests (QR-04, QR-06)"]
+  G1b -.supports.-> G2
+```
+Soft goal (not measurable on its own): *planners trust the drafts*. It is operationalized by QR-01 and FR-09.
+
 ### 1.4 Addressed tasks / processes
 - Create a freight order (order ID, item, quantity, origin, destination, carrier, status).
 - Check an order before it goes to the carrier.
 - Test AI features before release (QA process).
+
+### 1.5 Release plan (TORE incremental strategy)
+
+| Release | Content | Status |
+|---|---|---|
+| **R1** | Synthetic order data, character-level GPT generator, rule-based validator, automated tests | **Delivered (BL-1)** |
+| R2 | Fine-tuning of a pretrained language model with LoRA | Planned |
+| R3 | LLM evaluation and regression suite (e.g. DeepEval) | Planned |
+| R4 | Retrieval-augmented generation (RAG) over TM documents | Planned |
+| R5 | Tool-using TM agent that calls generator and validator | Planned |
+
+Order of R2–R5 follows the Wiegers ranking (Section 6.2) unless the product owner decides otherwise.
 
 ---
 
@@ -55,31 +101,31 @@ TM-Copilot is a small generative AI system for SAP Transportation Management (TM
 flowchart LR
     P[TM planner] -->|prompt / start text| TC
     QA[QA engineer] -->|runs tests, validity check| TC
-    DEV[Developer] -->|trains model| TC
+    DEV[ML engineer] -->|trains model| TC
     subgraph TC[TM-Copilot]
         GEN[GPT generator] --> VAL[Validator]
     end
     DATA[(Synthetic order data)] --> TC
     TC -->|valid drafts + validity rate| P
-    TC -. future .-> S4[SAP S/4HANA TM]
-    AG[AI agent] -. future tool call .-> TC
+    TC -. later release .-> TMS[TM system]
+    AG[AI agent] -. later release .-> TC
 ```
 
 ### 2.2 Boundaries
 | In scope (system) | Gray zone (may change) | Out of scope (context) |
 |---|---|---|
-| Synthetic data generator, tokenizer, GPT model, training, generation, validator, tests | Connection to an AI agent (final stage), RAG over TM documents (Ex6) | Real S/4HANA connection, posting orders, real customer data, user interface, authentication |
+| Synthetic data generator, tokenizer, GPT model, training, generation, validator, tests | Agent interface (R5), RAG over TM documents (R4) | Live connection to a TM system, posting orders, real customer data, graphical user interface, authentication |
 
 ### 2.3 Personas
-- **P1 – Lena, TM dispatcher (34), Saarbrücken.** Enters 60 orders a day by hand. She wants drafts she can trust. A wrong city costs her a phone call with the carrier. She does not care about the model, only whether the draft is valid.
-- **P2 – Jonas, QA engineer for AI features (28).** He must sign off AI features before release. He wants a number ("x % valid") and an automated test that fails when quality drops.
+- **P1 – Lena, TM dispatcher (34), Saarbrücken.** Enters about 60 freight orders a day by hand. Wants drafts that can be trusted; a wrong city means a phone call with the carrier. Not interested in the model itself, only in whether a draft is valid.
+- **P2 – Jonas, QA engineer for AI features (28).** Must sign off AI features before each release. Needs a number ("x % valid") and an automated test that fails when quality drops.
 
 ---
 
 ## 3. Business level
 
 ### 3.1 As-is
-Planners type freight orders by hand into TM. Typing errors (wrong city, wrong carrier name, quantity out of range) are found late, often by the carrier.
+Planners type freight orders by hand into the TM system. Typing errors (wrong city, wrong carrier name, quantity out of range) are found late, often by the carrier.
 
 ### 3.2 To-be
 TM-Copilot drafts the order → the **validator** checks every draft against the business rules → only valid drafts are shown to the planner → the planner reviews and confirms (human in the loop). QA measures the validity rate per release.
@@ -93,7 +139,7 @@ TM-Copilot drafts the order → the **validator** checks every draft against the
 ```
 Order ID: 48213 | Quantity: 12 | Origin: Berlin | Destination: Hamburg | Carrier: DHL | Status: in transit | Item: pallets
 ```
-Fields in this order: Order ID, Quantity, Origin, Destination, Carrier, Status, Item (`EXPECTED_KEYS` in [validator.py](validator.py)).
+Fields of an order: Order ID, Quantity, Origin, Destination, Carrier, Status, Item (`EXPECTED_KEYS` in [validator.py](validator.py)).
 
 ### 3.5 Business rules
 
@@ -117,69 +163,93 @@ Fields in this order: Order ID, Quantity, Origin, Destination, Carrier, Status, 
 | UC-1 | Generate order drafts | Planner, agent | FR-04, FR-05, FR-06 |
 | UC-2 | Validate one message | Planner, QA, agent | FR-07, FR-08 |
 | UC-3 | Measure validity rate | QA engineer | FR-09 |
-| UC-4 | Train / retrain the model | Developer | FR-01, FR-02, FR-03 |
+| UC-4 | Train / retrain the model | ML engineer | FR-01, FR-02, FR-03 |
+
+**UC-2 in full (use-case template)**
+
+| Field | Content |
+|---|---|
+| ID | UC-2 |
+| Goal | The actor knows whether one order message may be passed on. |
+| Actor | TM planner (also QA engineer, AI agent) |
+| Preconditions | A text line exists (generated or typed). |
+| Description | 1. Actor hands over one text line. 2. System splits the line into fields at `\|`. 3. System checks that exactly the seven expected field names are present (BR-01). 4. System checks each value against BR-02…BR-06. 5. System returns *valid* or *invalid*. |
+| Exceptions | 2a. Line has the wrong number of fields → *invalid*. 3a. Field name misspelled (e.g. `Destinatoin`) → *invalid*, no error (FR-08). 4a. Value not numeric or not in the allowed list → *invalid*. |
+| Business rules | BR-01…BR-06 |
+| Quality requirements | QR-04 (tests run in < 10 s) |
+| System functions | FR-07, FR-08 |
+| Postconditions | The result is *valid* or *invalid*; the line itself is unchanged. |
 
 ### 4.2 Interaction data
 - Input: start text (default: newline), number of characters, temperature.
 - Output: generated text, valid/invalid per line, validity rate in %.
 
+### 4.3 Logical UI structure
+R1 has no graphical interface (out of scope). Interaction is through Python functions and the command line (`python3 train.py`, `pytest`).
+
 ---
 
 ## 5. Requirements list (system level)
 
-Attribute scheme used: **ID · Name · Description · Type · Priority (MoSCoW) · Source · Status · Version.**
+**Attribute scheme:** ID · Name · Description · Type · Priority (MoSCoW) · Source · Status · Version · Release.
 Status values: *implemented* (code exists) → *verified* (automated test passes) / *measured* (checked by a run, not an automated test) / *open*.
 
 ### 5.1 Functional requirements
 
-| ID | Name | Description | Prio | Source | Status | Ver. |
-|---|---|---|---|---|---|---|
-| FR-01 | Synthetic data | The system **shall** generate synthetic order messages that all follow BR-01…BR-06. | Must | G3, Developer | verified | 1.0 |
-| FR-02 | Reproducible data | The system **shall** generate the same dataset for the same seed. | Must | G3 | verified | 1.0 |
-| FR-03 | Tokenizer | The system **shall** map every character of the dataset to an ID and back without loss. | Must | Developer | verified | 1.0 |
-| FR-04 | Unknown characters | The tokenizer **shall** map unknown characters to `?` instead of raising an error. | Should | P2 (robustness) | verified | 1.0 |
-| FR-05 | Causal generation | When predicting a character, the model **shall** use only earlier characters. | Must | Developer | verified | 1.0 |
-| FR-06 | Temperature | The system **shall** let the user set the sampling temperature for generation. | Must | P2 | implemented | 1.0 |
-| FR-07 | Validate message | The system **shall** decide for any text line whether it satisfies BR-01…BR-06. | Must | G2, P1 | verified | 1.0 |
-| FR-08 | No crash on garbage | The validator **shall** return "invalid" (not an exception) for any malformed line, including misspelled field names. | Must | CR-001 | verified | 1.1 |
-| FR-09 | Validity rate | The system **shall** report the percentage of valid lines in generated text and **shall** ignore the last, possibly cut-off line. | Must | P2, G3 | verified | 1.0 |
-| FR-10 | Save model | The system **should** save the trained weights, config and vocabulary to one file. | Should | Developer | implemented | 1.0 |
-| FR-11 | Unique order IDs | The validator **should** report duplicate order IDs within a batch. | Should | BR-07, CR-002 | open | – |
-| FR-12 | End of message | The system **may** stop generation at an end-of-message token instead of after a fixed number of characters. | Could | Open issue OI-2 | open | – |
+| ID | Name | Description | Prio | Source | Status | Ver. | Rel. |
+|---|---|---|---|---|---|---|---|
+| FR-01 | Synthetic data | The system **shall** generate synthetic order messages that all follow BR-01…BR-06. | Must | G3, CO-03 | verified | 1.0 | R1 |
+| FR-02 | Reproducible data | The system **shall** generate the same dataset for the same seed. | Must | G3 | verified | 1.0 | R1 |
+| FR-03 | Tokenizer | The system **shall** map every character of the dataset to an ID and back without loss. | Must | ML engineer | verified | 1.0 | R1 |
+| FR-04 | Unknown characters | The tokenizer **shall** map unknown characters to `?` instead of raising an error. | Should | P2 (robustness) | verified | 1.0 | R1 |
+| FR-05 | Causal generation | When predicting a character, the model **shall** use only earlier characters. | Must | ML engineer | verified | 1.0 | R1 |
+| FR-06 | Temperature | The system **shall** let the user set the sampling temperature for generation. | Must | P2 | implemented | 1.0 | R1 |
+| FR-07 | Validate message | The system **shall** decide for any text line whether it satisfies BR-01…BR-06. | Must | G2, P1 | verified | 1.0 | R1 |
+| FR-08 | No crash on garbage | The validator **shall** return "invalid" (not an exception) for any malformed line, including misspelled field names. | Must | CR-001 | verified | 2.0 | R1 |
+| FR-09 | Validity rate | The system **shall** report the percentage of valid lines in generated text and **shall** ignore the last, possibly cut-off line. | Must | P2, G3 | verified | 1.0 | R1 |
+| FR-10 | Save model | The system **should** save the trained weights, config and vocabulary to one file. | Should | ML engineer | implemented | 1.0 | R1 |
+| FR-11 | Unique order IDs | The validator **should** report duplicate order IDs within a batch. | Should | BR-07, CR-002 | open | 0.1 | R2 |
+| FR-12 | End of message | The system **may** stop generation at an end-of-message token instead of after a fixed number of characters. | Could | OI-2 | open | 0.1 | – |
 
 ### 5.2 Quality requirements
+Every quality requirement is quantified (number + measurement method) and tagged with its ISO/IEC 25010:2023 product quality characteristic. Not yet covered: security, compatibility, interaction capability, safety; they become relevant with the TM interface (R4) and the agent (R5).
 
-| ID | Name | Description | Prio | Source | Status |
-|---|---|---|---|---|---|
-| QR-01 | Validity at low temperature | At temperature 0.5, at least **95 %** of generated messages **shall** be valid, measured over ≥ 1000 messages. | Must | G2, P1 | measured: 92–100 % on only ~40 messages → **not yet proven** |
-| QR-02 | Learning check | After training, validation loss **shall** be below 0.30 (untrained ≈ 4.0, theoretical floor ≈ 0.17). | Must | G3 | measured: 0.205 |
-| QR-03 | No overfitting | Train and validation loss **should** differ by less than 0.05. | Should | G3 | measured: 0.211 vs 0.205 |
-| QR-04 | Fast tests | The whole test suite **shall** run in under 10 seconds on the developer laptop. | Must | P2, Developer | measured: 0.54 s |
-| QR-05 | Fast training | Training (2000 iterations) **should** finish in under 5 minutes on Apple MPS or CPU. | Should | Developer | measured |
-| QR-06 | Sane start | The untrained model's loss **shall** be within 0.5 of ln(vocab size) ≈ 3.89. | Must | Developer | verified |
-| QR-07 | Small model | The model **should** have fewer than 250 000 parameters (current: 209 713). | Should | CO-02 | verified |
+| ID | Name | ISO 25010:2023 | Description | Prio | Source | Status |
+|---|---|---|---|---|---|---|
+| QR-01 | Validity at low temperature | Functional suitability (correctness) | At temperature 0.5, at least **95 %** of generated messages **shall** be valid, measured over ≥ 1000 messages. | Must | G2, P1 | measured: 92–100 % on only ~40 messages → **not yet proven** |
+| QR-02 | Learning check | Functional suitability (correctness) | After training, validation loss **shall** be below 0.30 (untrained ≈ 4.0, theoretical floor ≈ 0.17). | Must | G3 | measured: 0.205 |
+| QR-03 | No overfitting | Functional suitability (correctness) | Train and validation loss **should** differ by less than 0.05. | Should | G3 | measured: 0.211 vs 0.205 |
+| QR-04 | Fast tests | Maintainability (testability) | The whole test suite **shall** run in under 10 seconds on a standard laptop. | Must | P2 | measured: 0.54 s |
+| QR-05 | Fast training | Performance efficiency (time behaviour) | Training (2000 iterations) **should** finish in under 5 minutes on Apple MPS or CPU. | Should | ML engineer | measured |
+| QR-06 | Sane start | Reliability (faultlessness) | The untrained model's loss **shall** be within 0.5 of ln(vocab size) ≈ 3.89. | Must | ML engineer | verified |
+| QR-07 | Small model | Performance efficiency (resource utilization) | The model **should** have fewer than 250 000 parameters (current: 209 713). | Should | CO-02 | verified |
 
 ### 5.3 Constraints
 
 | ID | Constraint |
 |---|---|
 | CO-01 | Python 3 and PyTorch; tests with pytest. |
-| CO-02 | Must run locally on a laptop (MPS or CPU), no cloud GPU. |
+| CO-02 | Must run locally (Apple MPS or CPU); no cloud GPU required. |
 | CO-03 | Only synthetic data; no real customer or order data. |
 | CO-04 | Message format is fixed by the TM order schema (Section 3.4). |
 | CO-05 | Human in the loop: TM-Copilot only drafts; a person confirms. |
+
+### 5.4 Condensed views
+- **Open requirements:** FR-11, FR-12; QR-01 not yet proven.
+- **Must share:** 12 of 19 requirements (FR + QR) are Must.
+- **Verified by automated test:** FR-01–05, FR-07–09, QR-06, QR-07 (10 of 19 FR + QR).
 
 ---
 
 ## 6. Prioritization
 
-### 6.1 MoSCoW summary (BL-1)
+### 6.1 MoSCoW summary (R1)
 - **Must:** FR-01, FR-02, FR-03, FR-05, FR-06, FR-07, FR-08, FR-09, QR-01, QR-02, QR-04, QR-06
 - **Should:** FR-04, FR-10, FR-11, QR-03, QR-05, QR-07
 - **Could:** FR-12
-- **Won't (this release):** real S/4HANA connection, user interface
+- **Won't (this release):** live TM-system connection, graphical user interface
 
-### 6.2 Wiegers matrix for the backlog (next stages)
+### 6.2 Wiegers matrix for the backlog (R2–R5)
 Scale 1–9. Weights: benefit W_B = 2, detriment W_D = 1, cost W_C = 1, risk W_R = 0.5.
 
 - Value = B·W_B + D·W_D
@@ -189,14 +259,14 @@ Scale 1–9. Weights: benefit W_B = 2, detriment W_D = 1, cost W_C = 1, risk W_R
 | ID | Feature | Benefit | Detriment | Value | %Value | Cost | %Cost | Risk | %Risk | **Priority** | Rank |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | F5 | Duplicate order-ID check (FR-11) | 4 | 5 | 13 | 12.1 | 1 | 3.8 | 1 | 4.8 | **1.951** | 1 |
-| F2 | DeepEval regression suite (Ex4) | 7 | 7 | 21 | 19.6 | 3 | 11.5 | 2 | 9.5 | **1.204** | 2 |
-| F3 | RAG over TM documents (Ex6) | 8 | 5 | 21 | 19.6 | 6 | 23.1 | 4 | 19.0 | **0.602** | 3 |
+| F2 | LLM evaluation / regression suite | 7 | 7 | 21 | 19.6 | 3 | 11.5 | 2 | 9.5 | **1.204** | 2 |
+| F3 | RAG over TM documents | 8 | 5 | 21 | 19.6 | 6 | 23.1 | 4 | 19.0 | **0.602** | 3 |
 | F6 | End-of-message token (FR-12) | 3 | 2 | 8 | 7.5 | 2 | 7.7 | 2 | 9.5 | **0.600** | 4 |
-| F1 | LoRA fine-tuning (Ex3) | 8 | 6 | 22 | 20.6 | 6 | 23.1 | 5 | 23.8 | **0.588** | 5 |
-| F4 | Tool-using TM agent (final) | 9 | 4 | 22 | 20.6 | 8 | 30.8 | 7 | 33.3 | **0.433** | 6 |
+| F1 | LoRA fine-tuning | 8 | 6 | 22 | 20.6 | 6 | 23.1 | 5 | 23.8 | **0.588** | 5 |
+| F4 | Tool-using TM agent | 9 | 4 | 22 | 20.6 | 8 | 30.8 | 7 | 33.3 | **0.433** | 6 |
 | | **Total** | | | 107 | 100 | 26 | 100 | 21 | 100 | | |
 
-> The scores are estimates by the author. Change them, and the ranking changes. The course order (Ex3 before Ex4) is a constraint that can override this ranking.
+> Scores are team estimates. If they change, the ranking changes. Technical dependencies (for example, an evaluation suite is more useful once a fine-tuned model exists) may justify a different order; the product owner decides.
 
 ---
 
@@ -217,13 +287,13 @@ Scale 1–9. Weights: benefit W_B = 2, detriment W_D = 1, cost W_C = 1, risk W_R
 | FR-09 | `validator.py: validity_rate` | `test_validity_rate_drops_cut_off_last_line` |
 | FR-10 | `train.py: __main__` | – **gap** |
 | FR-11, FR-12 | – | – (open) |
-| QR-01 | `train.py: __main__` (prints validity) | – **gap**: measured by hand, no automated test |
+| QR-01 | `train.py: __main__` (prints validity) | Functional suitability (correctness) | – **gap**: measured by hand, no automated test |
 | QR-02, QR-03, QR-05 | `train.py: train, estimate_loss` | – measured by a training run |
-| QR-06 | `model.py: GPT.forward` | `test_untrained_loss_is_near_random_guessing` |
-| QR-07 | `model.py: GPT` | `test_parameter_count` |
+| QR-06 | `model.py: GPT.forward` | Reliability (faultlessness) | `test_untrained_loss_is_near_random_guessing` |
+| QR-07 | `model.py: GPT` | Performance efficiency (resource utilization) | `test_parameter_count` |
 | (model interface) | `model.py: GPT.forward` | `test_shapes_and_optional_loss` |
 
-Business rules → requirement: BR-01…BR-06 → FR-07; BR-07 → FR-11.
+Pre-RS traces: G2 → BR-01…BR-06 → FR-07, FR-08; G3 → FR-01, FR-02, FR-09, QR-02, QR-03; BR-07 → FR-11.
 
 ### 7.2 Trace graph (horizontal + vertical, one example)
 ```mermaid
@@ -239,29 +309,65 @@ flowchart LR
     QR01 -.gap.-> X[no automated test yet]
 ```
 
+### 7.3 Mapping to ISO/IEC/IEEE 29148 (user requirements specification)
+
+| TORE element | This document | ISO 29148 URS section |
+|---|---|---|
+| Topic | 1.1 | 1.1 |
+| Goals | 1.3 | 1.2 |
+| Tasks | 1.4 | 1.3.1 |
+| To-be | 3.2 | 1.3.2 |
+| Stakeholders | 1.2 | 1.3.3 |
+| System responsibilities | 3.3 | 3.3 / 3.9 |
+| Business data | 3.4, 3.5 | 3.8 / 3.11 |
+| Interactions | 4.1 | 3.2 / 3.7 |
+| System functions | 5.1 | 3.1 / 3.5 |
+| Interaction data | 4.2 | 3.6 / 3.10 |
+| UI structure | 4.3 | 3.4 |
+| As-is | 3.1 | Appendix |
+
+**System requirements (ISO 29148 SRS outline)**
+
+| SRS section | This document |
+|---|---|
+| 1 Introduction: purpose, scope, product overview, definitions | 1.1, 2.1–2.2, 11 |
+| 2 References | ISO/IEC/IEEE 29148:2018, ISO/IEC 25010:2023 |
+| 3 Requirements: functions, performance, usability, interfaces, logical data, design constraints, attributes | 5.1, 5.2, 4.3, 3.4, 5.3, 5.1 attribute scheme |
+| 4 Verification (parallel to Section 3) | 7.1 (test per requirement), 13 |
+| 5 Appendices: assumptions, dependencies, acronyms | 15, 11 |
+
+Volere sections that are used as well: 5 naming conventions (Section 11), 6 facts and assumptions (15), 18 open issues (10), 23 risks (15), 26 waiting room (15).
+
 ---
 
 ## 8. Versioning and baselines
 
+Version rule: whole numbers (1.0, 2.0) = validated; increments (0.1, 1.1) = changed but not yet validated.
+
 | Version | Date | Change |
 |---|---|---|
-| 1.0 | 2026-12-22 | First full set of requirements for the Ex2 stage. |
-| 1.1 (FR-08) | 2026-12-22 | FR-08 tightened after CR-001. |
+| 1.0 | 2026-12-22 | First complete requirements set for release R1. |
+| FR-08 2.0 | 2026-12-22 | FR-08 tightened after CR-001; validated by regression test. |
+| FR-11 0.1 | 2026-12-22 | FR-11 added after CR-002; not yet validated. |
+| 1.1 | 2026-12-22 | Added glossary, sentence template, stakeholder matrix, goal tree, full UC-2, ISO 25010 tags, elicitation, validation, negotiation, assumptions/risks. Not yet validated; the content of BL-1 is unchanged. |
 
-**Baseline BL-1** = this document (v1.0, FR-08 at v1.1) + the code and the 28 passing tests in the same git commit.
-Only whole, validated versions go into a baseline. The next baseline (BL-2) follows after the Ex3 stage.
+**Baseline BL-1** = this document (v1.0) + the code and the 28 passing tests in the same commit.
+Only validated versions go into a baseline. The next baseline (BL-2) is created at the end of release R2.
 
 ---
 
 ## 9. Change management
 
 Rule: **no requirement in a baseline is changed without an approved change request.**
-Process: submit CR → analyse impact (requirements, code, tests) → decision by the change control board (here: the developer, with the lecturer or reviewer as an optional second opinion) → implement → update the trace matrix → new version.
 
-| CR | Date | What | Why | Importance | Affected | Decision | Status |
-|---|---|---|---|---|---|---|---|
-| CR-001 | 2026-12-22 | Validator must not crash on misspelled field names | Real model output `Destinatoin: …` caused a `KeyError` | High (breaks QR-01 measurement) | FR-08, validator.py, test_validator.py | Accepted | **Implemented**: `EXPECTED_KEYS` check + regression test |
-| CR-002 | 2026-12-22 | Check uniqueness of order IDs | 163 duplicate order IDs in the 5000-message dataset; TM requires unique IDs | Medium | BR-07, FR-11, data.py, validator.py | Accepted for BL-2 | **Open** |
+**Change control board (CCB):** product owner (chair / change manager), ML engineer, QA engineer, user representative (TM planner).
+
+Process: submit CR → impact analysis (requirements, code, tests) → CCB decision → implement → update trace matrix → new version.
+
+| CR | Date | Requested by | What | Why | Importance | Affected | Decision | Release | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| CR-001 | 2026-12-22 | QA engineer | Validator must not crash on misspelled field names | Real model output `Destinatoin: …` caused a `KeyError` | High (blocks QR-01 measurement) | FR-08, validator.py, test_validator.py | Accepted | R1 | **Implemented**: `EXPECTED_KEYS` check + regression test |
+| CR-002 | 2026-12-22 | ML engineer | Check uniqueness of order IDs | 163 duplicate order IDs in the 5000-message dataset; TM requires unique IDs | Medium | BR-07, FR-11, data.py, validator.py | Accepted | R2 | **Open** |
 
 ---
 
@@ -274,3 +380,121 @@ Process: submit CR → analyse impact (requirements, code, tests) → decision b
 | OI-3 | `dropout = 0.1` in GPTConfig is not used. | Use it in the model or remove it from the config. |
 | OI-4 | Results on Apple MPS are nondeterministic (validity varies between runs). | Report ranges; use CPU for exact reproducibility. |
 | OI-5 | Temperature 1.0 gives only 65–87 % validity. | Use T = 0.5 by default; always run the validator after generation (G2). |
+
+---
+
+## 11. Glossary
+
+Every term below is used with exactly this meaning. Synonyms are not used (e.g. always *order message*, never "order line" or "record").
+
+| Term | Definition |
+|---|---|
+| Order message | One line of text describing a freight order with the seven fields of Section 3.4. |
+| Field | A `Name: value` pair in an order message; fields are separated by `\|`. |
+| Valid | An order message that satisfies BR-01…BR-06. |
+| Validator | The component that decides *valid* / *invalid* for one order message (FR-07). |
+| Validity rate | Share of valid order messages among all complete generated messages, in % (FR-09). |
+| Draft | A generated order message before a person confirms it (CO-05). |
+| Temperature (T) | Sampling parameter: low T = predictable output, high T = varied output. |
+| Token | The smallest unit the model reads; here one character. |
+| Vocabulary | The set of all tokens the tokenizer knows. |
+| Loss | Cross-entropy of the model's predictions; lower is better. |
+| Planner | TM planner / dispatcher (persona P1). |
+| Baseline | A frozen, validated set of requirements + code + tests (Section 8). |
+| CR | Change request (Section 9). |
+
+---
+
+## 12. Elicitation
+
+| Source | Technique | Result |
+|---|---|---|
+| TM order schema, freight-order examples | Document analysis | Field list and value rules (3.4, BR-01…BR-06) |
+| Existing TM system screens | Product analysis | Order IDs must be unique (BR-07), statuses are a fixed list |
+| TM planner | Semi-structured interview (guideline below) | Goals G1, G2; persona P1; CO-05 |
+| QA engineer | Semi-structured interview | G3, QR-01, QR-04, FR-09 |
+| Planner + QA | Prototyping: generated drafts at T = 0.5 / 1.0 / 2.0 shown on screen ("I know it when I see it") | QR-01 target, default temperature (Section 14) |
+| Model output | Analysis of failures | CR-001 (misspelled field names), OI-2 (cut-off last line) |
+
+**Interview guideline (planner).** Procedure: preparation → start (purpose, consent to notes) → conduction → end (summary) → follow-up (interviewee reviews the written notes).
+1. Walk me through how you enter a freight order today.
+2. Which fields do you fill in most often by hand?
+3. What happens when an order with a wrong field reaches the carrier?
+4. How many wrong drafts in 100 would you still accept?
+5. What would you need to see before you trust a generated draft?
+
+Rules: open, non-leading questions ("How …", not "Wouldn't it be good if …"); active listening; paraphrase answers back.
+Biases to watch for: Hawthorne effect (people work differently when observed), social desirability, recency (only last week's problems are mentioned), halo effect, sponsorship bias (answers that please the product owner).
+
+---
+
+## 13. Validation
+
+Principles: the author does not validate their own requirements; finding defects and fixing them are separate steps; each perspective is checked by the matching stakeholder; validation results are documented.
+
+**Technique:** inspection (planning → overview → individual checking → logging meeting → rework → follow-up). Roles: moderator (product owner), author (ML engineer), reader, inspectors (QA engineer, planner representative), scribe.
+
+**Perspective-based reading**
+
+| Perspective | Question while reading |
+|---|---|
+| User (planner) | Do the use cases and business rules match the real ordering process? |
+| Tester (QA) | Can I write a test with a clear pass/fail for each requirement? |
+| Developer | Can I implement each requirement without guessing? Is any requirement a design decision in disguise? |
+
+**Checklist** (ISO 29148 criteria)
+
+| Level | Criterion | Check |
+|---|---|---|
+| Individual requirement | Necessary | Traces to a goal, rule, persona or CR (Section 7)? |
+| | Unambiguous | Only one reading; no weak words; glossary terms? |
+| | Complete | Condition, actor, action, object, and number (for QRs)? |
+| | Verifiable | Test or measurement named? |
+| | Adequate / understandable | The stakeholder confirms it says what they meant? |
+| Whole document | Consistent | No two requirements contradict? |
+| | Non-redundant | Each demand stated once? |
+| | Complete | Every goal refined to requirements? |
+| | Modifiable / traceable | Unique, stable IDs; trace matrix up to date? |
+| | Conformant | Follows the template and the ISO 29148 outline? |
+
+**Inspection log (v1.1)**
+
+| # | Location | Finding | Type | Action | Status |
+|---|---|---|---|---|---|
+| D-1 | FR-06 | Temperature has no automated test. | Not verifiable yet | Add test: T = 0.5 vs T = 2.0 gives different validity on fixed seed. | Open |
+| D-2 | QR-01 | Measured on ~40 messages only. | Incomplete verification | See OI-1. | Open |
+| D-3 | QR-04, QR-05 | Names "Fast tests" / "Fast training" are weak words. | Ambiguity (name only) | Accepted: the description has a number. | Closed |
+| D-4 | FR-09 | Two demands in one sentence ("report … and ignore …"). | Not atomic | Split into FR-09a/FR-09b at next CR. | Open |
+| D-5 | QR-05 | "standard laptop" / "Apple MPS or CPU" not specified. | Ambiguity | Name reference hardware at next CR. | Open |
+
+---
+
+## 14. Negotiation and conflicts
+
+| ID | Conflict | Type | Parties | Resolution | Result |
+|---|---|---|---|---|---|
+| C-1 | The planner wants varied drafts (higher temperature); QR-01 needs ≥ 95 % validity, which only T ≤ 0.5 reaches. | Interest conflict | Planner vs QA engineer | Compromise | Default T = 0.5 (FR-06); higher T allowed, but every draft goes through the validator (G2). |
+| C-2 | The ML engineer wants to save time on tests; the QA engineer wants ≥ 1000 messages for QR-01. | Interest conflict | ML engineer vs QA engineer | Agreement | Large measurement runs outside the unit tests; unit tests stay below 10 s (QR-04). |
+| C-3 | Use real order data for better quality vs privacy. | Value conflict | ML engineer vs data protection officer | Overruling by constraint | Only synthetic data (CO-03). |
+
+---
+
+## 15. Assumptions, risks and waiting room
+
+**Assumptions**
+- A-1 The order format of Section 3.4 stays stable during R1–R3.
+- A-2 Synthetic data is close enough to real orders for the validity rate to be meaningful.
+- A-3 A person reviews every draft before it reaches the TM system (CO-05).
+
+**Risks**
+
+| ID | Risk | Effect | Mitigation |
+|---|---|---|---|
+| RK-1 | Synthetic data differs from real orders (A-2 wrong). | Validity rate looks better than in real use. | Review samples with planners; anonymized real formats later. |
+| RK-2 | Results vary between runs on Apple MPS. | QR-01 cannot be reproduced. | Measure on CPU with fixed seed (OI-4). |
+| RK-3 | Duplicate order IDs reach the TM system. | Rejected or overwritten orders. | FR-11 (R2). |
+
+**Waiting room** (ideas, not planned; "can")
+- The system can suggest corrections for an invalid field instead of only rejecting it.
+- The system can explain why a message is invalid (which rule failed).
+- The system can learn new carriers without retraining.
