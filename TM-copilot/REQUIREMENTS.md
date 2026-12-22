@@ -40,7 +40,6 @@ TM-Copilot is a small generative AI system for SAP Transportation Management (TM
 | G1 | Reduce manual work in entering freight orders. |
 | G2 | **Never pass an invalid order on silently.** Every AI output is checked. |
 | G3 | Make AI quality measurable (validity rate, loss) and repeatable. |
-| G4 | Serve as a portfolio piece for the SAP TM Werkstudent role (agentic AI, QA of AI features). |
 
 ### 1.4 Addressed tasks / processes
 - Create a freight order (order ID, item, quantity, origin, destination, carrier, status).
