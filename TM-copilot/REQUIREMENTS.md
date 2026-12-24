@@ -3,10 +3,10 @@
 | Attribute | Value |
 |---|---|
 | Document | TM-Copilot Requirements Specification (user + system requirements) |
-| Version | 1.1 (changed, not yet validated; last validated: 1.0) |
-| Baseline | **BL-1** (Release R1: order generator, validator, automated tests) |
-| Date | 2026-12-22 |
-| Status | Content: complete for R1 · Validation: by automated tests where marked · Agreement: pending CCB review |
+| Version | 1.2 (changed, not yet validated; last validated: 1.0) |
+| Baseline | **BL-1** (Release R1: order generator, validator, automated tests) · **BL-2** proposed (Release R2: request-to-order model), pending CCB review |
+| Date | 2026-12-24 |
+| Status | Content: complete for R1 and R2 · Validation: by automated tests where marked · Agreement: pending CCB review |
 | Method | TORE levels (Project → Business → Interaction → System), IREB context analysis, attribute scheme, MoSCoW + Wiegers prioritization, trace matrix, change management |
 
 **Sentence convention:**
@@ -85,12 +85,12 @@ Soft goal (not measurable on its own): *planners trust the drafts*. It is operat
 | Release | Content | Status |
 |---|---|---|
 | **R1** | Synthetic order data, character-level GPT generator, rule-based validator, automated tests | **Delivered (BL-1)** |
-| R2 | Fine-tuning of a pretrained language model with LoRA | Planned |
-| R3 | LLM evaluation and regression suite (e.g. DeepEval) | Planned |
+| **R2** | LoRA fine-tuning of a pretrained language model (Qwen3-0.6B): free-text planner request → order message | **Delivered (BL-2 proposed)** |
+| R3 | LLM evaluation and regression suite (e.g. DeepEval); duplicate order-ID check (FR-11, deferred from R2) | Planned |
 | R4 | Retrieval-augmented generation (RAG) over TM documents | Planned |
 | R5 | Tool-using TM agent that calls generator and validator | Planned |
 
-Order of R2–R5 follows the Wiegers ranking (Section 6.2) unless the product owner decides otherwise.
+Order of R2–R5 follows the Wiegers ranking (Section 6.2) unless the product owner decides otherwise. For R2 the product owner chose F1 (LoRA, rank 5) before F5 (rank 1), because the evaluation suite (F2) and the agent (F4) depend on a model that reads free-text requests (conflict C-4, Section 14).
 
 ---
 
@@ -163,7 +163,8 @@ Fields of an order: Order ID, Quantity, Origin, Destination, Carrier, Status, It
 | UC-1 | Generate order drafts | Planner, agent | FR-04, FR-05, FR-06 |
 | UC-2 | Validate one message | Planner, QA, agent | FR-07, FR-08 |
 | UC-3 | Measure validity rate | QA engineer | FR-09 |
-| UC-4 | Train / retrain the model | ML engineer | FR-01, FR-02, FR-03 |
+| UC-4 | Train / retrain the model | ML engineer | FR-01, FR-02, FR-03, FR-14, FR-15, FR-17 |
+| UC-5 | Convert planner request to order | Planner, agent | FR-13, FR-16 |
 
 **UC-2 in full (use-case template)**
 
@@ -180,9 +181,25 @@ Fields of an order: Order ID, Quantity, Origin, Destination, Carrier, Status, It
 | System functions | FR-07, FR-08 |
 | Postconditions | The result is *valid* or *invalid*; the line itself is unchanged. |
 
+**UC-5 in full (use-case template)**
+
+| Field | Content |
+|---|---|
+| ID | UC-5 |
+| Goal | The planner gets an order draft from a request written in their own words. |
+| Actor | TM planner (also AI agent) |
+| Preconditions | The base model and the adapter are available locally (FR-15, CO-07). |
+| Description | 1. Actor enters one free-text request (English or German). 2. System wraps the request in the fixed instruction prompt (FR-16). 3. System generates one order message with greedy decoding and stops at the end-of-message token. 4. The calling component validates the message (UC-2). 5. The draft and the validation result are shown to the actor. |
+| Exceptions | 4a. Message is *invalid* → it is shown as invalid and not passed on (G2). 1a. Request lacks a field or names an unknown value → not handled in R2 (OI-9). |
+| Business rules | BR-01…BR-06 |
+| Quality requirements | QR-08, QR-09, QR-12 |
+| System functions | FR-13, FR-16 |
+| Postconditions | A draft exists; a person confirms it before it reaches the TM system (CO-05). |
+
 ### 4.2 Interaction data
 - Input: start text (default: newline), number of characters, temperature.
 - Output: generated text, valid/invalid per line, validity rate in %.
+- R2 input: one free-text planner request. R2 output: one order message; for evaluation also validity rate and exact-match rate in %.
 
 ### 4.3 Logical UI structure
 R1 has no graphical interface (out of scope). Interaction is through Python functions and the command line (`python3 train.py`, `pytest`).
@@ -208,8 +225,13 @@ Status values: *implemented* (code exists) → *verified* (automated test passes
 | FR-08 | No crash on garbage | The validator **shall** return "invalid" (not an exception) for any malformed line, including misspelled field names. | Must | CR-001 | verified | 2.0 | R1 |
 | FR-09 | Validity rate | The system **shall** report the percentage of valid lines in generated text and **shall** ignore the last, possibly cut-off line. | Must | P2, G3 | verified | 1.0 | R1 |
 | FR-10 | Save model | The system **should** save the trained weights, config and vocabulary to one file. | Should | ML engineer | implemented | 1.0 | R1 |
-| FR-11 | Unique order IDs | The validator **should** report duplicate order IDs within a batch. | Should | BR-07, CR-002 | open | 0.1 | R2 |
+| FR-11 | Unique order IDs | The validator **should** report duplicate order IDs within a batch. | Should | BR-07, CR-002 | open (deferred) | 0.2 | R3 |
 | FR-12 | End of message | The system **may** stop generation at an end-of-message token instead of after a fixed number of characters. | Could | OI-2 | open | 0.1 | – |
+| FR-13 | Request to order | When given a free-text planner request, the system **shall** return exactly one order message in the format of Section 3.4. | Must | G1, UC-5 | measured (QR-08, QR-09) | 1.0 | R2 |
+| FR-14 | Held-out phrasings | The system **shall** keep the request phrasings of the unseen-phrasing test set out of the training data. *Rationale:* otherwise QR-09 measures memorization, not understanding. | Must | G3 | verified | 1.0 | R2 |
+| FR-15 | Separate adapter | The system **shall** save the fine-tuned weights as an adapter file, separate from the base model. | Should | CO-02, ML engineer | measured (QR-08/QR-09 ran on the adapter loaded from disk) | 1.0 | R2 |
+| FR-16 | Same prompt | The system **shall** build the prompt for training and for inference with the same function. *Rationale:* a different prompt at inference is a train/serve mismatch. | Must | ML engineer | verified | 1.0 | R2 |
+| FR-17 | Grounded training data | Every value in a training order message **shall** appear in its request. *Rationale:* the model must never be trained to invent values. | Must | G2 | verified | 1.0 | R2 |
 
 ### 5.2 Quality requirements
 Every quality requirement is quantified (number + measurement method) and tagged with its ISO/IEC 25010:2023 product quality characteristic. Not yet covered: security, compatibility, interaction capability, safety; they become relevant with the TM interface (R4) and the agent (R5).
@@ -219,10 +241,15 @@ Every quality requirement is quantified (number + measurement method) and tagged
 | QR-01 | Validity at low temperature | Functional suitability (correctness) | At temperature 0.5, at least **95 %** of generated messages **shall** be valid, measured over ≥ 1000 messages. | Must | G2, P1 | measured: 92–100 % on only ~40 messages → **not yet proven** |
 | QR-02 | Learning check | Functional suitability (correctness) | After training, validation loss **shall** be below 0.30 (untrained ≈ 4.0, theoretical floor ≈ 0.17). | Must | G3 | measured: 0.205 |
 | QR-03 | No overfitting | Functional suitability (correctness) | Train and validation loss **should** differ by less than 0.05. | Should | G3 | measured: 0.211 vs 0.205 |
-| QR-04 | Fast tests | Maintainability (testability) | The whole test suite **shall** run in under 10 seconds on a standard laptop. | Must | P2 | measured: 0.54 s |
+| QR-04 | Fast tests | Maintainability (testability) | The whole test suite **shall** run in under 10 seconds on a standard laptop. | Must | P2 | measured: 4.1 s (33 tests; R1 alone 0.54 s) |
 | QR-05 | Fast training | Performance efficiency (time behaviour) | Training (2000 iterations) **should** finish in under 5 minutes on Apple MPS or CPU. | Should | ML engineer | measured |
 | QR-06 | Sane start | Reliability (faultlessness) | The untrained model's loss **shall** be within 0.5 of ln(vocab size) ≈ 3.89. | Must | ML engineer | verified |
 | QR-07 | Small model | Performance efficiency (resource utilization) | The model **should** have fewer than 250 000 parameters (current: 209 713). | Should | CO-02 | verified |
+| QR-08 | Exact match, known phrasings | Functional suitability (correctness) | On 50 requests in the training phrasings (requests not used in training), at least **95 %** of generated order messages **shall** equal the expected message exactly. | Must | G1, P1 | measured: **100 %** (50/50); base model without adapter: 24 % |
+| QR-09 | Exact match, unseen phrasings | Functional suitability (correctness) | On 50 requests in phrasings never used in training (incl. German), at least **90 %** of generated order messages **shall** equal the expected message exactly. | Must | G1, FR-14 | measured: **100 %** (50/50); base model without adapter: 84 % |
+| QR-10 | Small adapter | Performance efficiency (resource utilization) | The adapter file **should** be smaller than 50 MB. | Should | CO-02 | measured: 18.4 MB (4 587 520 parameters = 0.76 % of the model) |
+| QR-11 | Fine-tuning time | Performance efficiency (time behaviour) | Fine-tuning on 1000 examples (1 epoch) **should** finish in under 15 minutes on Apple MPS. | Should | CO-02 | measured: 6 min 46 s |
+| QR-12 | Response time | Performance efficiency (time behaviour) | Converting one request **should** take less than 2 seconds on Apple MPS. | Should | P1 | measured: ≈ 1.2 s |
 
 ### 5.3 Constraints
 
@@ -233,11 +260,13 @@ Every quality requirement is quantified (number + measurement method) and tagged
 | CO-03 | Only synthetic data; no real customer or order data. |
 | CO-04 | Message format is fixed by the TM order schema (Section 3.4). |
 | CO-05 | Human in the loop: TM-Copilot only drafts; a person confirms. |
+| CO-06 | On Apple MPS, fine-tuning uses LoRA on full-precision (float32) weights; 4-bit quantization (bitsandbytes) is not available there. |
+| CO-07 | Base model for R2: Qwen3-0.6B (open weights, runs locally, see CO-02). The adapter works only with exactly this base model. |
 
 ### 5.4 Condensed views
-- **Open requirements:** FR-11, FR-12; QR-01 not yet proven.
-- **Must share:** 12 of 19 requirements (FR + QR) are Must.
-- **Verified by automated test:** FR-01–05, FR-07–09, QR-06, QR-07 (10 of 19 FR + QR).
+- **Open requirements:** FR-11 (deferred to R3), FR-12; QR-01 not yet proven.
+- **Must share:** 18 of 29 requirements (FR + QR) are Must.
+- **Verified by automated test:** FR-01–05, FR-07–09, FR-14, FR-16, FR-17, QR-06, QR-07 (13 of 29 FR + QR). R2 model quality (QR-08…QR-12) is measured by a run, not by a unit test.
 
 ---
 
@@ -248,6 +277,11 @@ Every quality requirement is quantified (number + measurement method) and tagged
 - **Should:** FR-04, FR-10, FR-11, QR-03, QR-05, QR-07
 - **Could:** FR-12
 - **Won't (this release):** live TM-system connection, graphical user interface
+
+**MoSCoW summary (R2)**
+- **Must:** FR-13, FR-14, FR-16, FR-17, QR-08, QR-09
+- **Should:** FR-15, QR-10, QR-11, QR-12
+- **Won't (this release):** FR-11 (deferred to R3, CR-002)
 
 ### 6.2 Wiegers matrix for the backlog (R2–R5)
 Scale 1–9. Weights: benefit W_B = 2, detriment W_D = 1, cost W_C = 1, risk W_R = 0.5.
@@ -267,6 +301,8 @@ Scale 1–9. Weights: benefit W_B = 2, detriment W_D = 1, cost W_C = 1, risk W_R
 | | **Total** | | | 107 | 100 | 26 | 100 | 21 | 100 | | |
 
 > Scores are team estimates. If they change, the ranking changes. Technical dependencies (for example, an evaluation suite is more useful once a fine-tuned model exists) may justify a different order; the product owner decides.
+>
+> R2 decision: F1 was delivered first for exactly this dependency reason; F5 moves to R3 (C-4, CR-002).
 
 ---
 
@@ -276,8 +312,8 @@ Scale 1–9. Weights: benefit W_B = 2, detriment W_D = 1, cost W_C = 1, risk W_R
 
 | Requirement | Code | Test(s) |
 |---|---|---|
-| FR-01 | `data.py: generate_order_message` | `test_generator_only_makes_valid_messages` |
-| FR-02 | `data.py: build_dataset` | `test_dataset_is_reproducible` |
+| FR-01 | `data.py: generate_order_message`, `build_request_dataset` | `test_generator_only_makes_valid_messages`, `test_every_completion_is_valid` |
+| FR-02 | `data.py: build_dataset`, `build_request_dataset` | `test_dataset_is_reproducible`, `test_request_dataset_is_reproducible` |
 | FR-03 | `tokenizer.py: CharTokenizer` | `test_vocab_size`, `test_roundtrip` |
 | FR-04 | `tokenizer.py: encode` | `test_unknown_char_becomes_question_mark` |
 | FR-05 | `model.py: Head` (tril mask buffer) | `test_causal_mask_no_peeking`, `test_mask_is_buffer_not_parameter` |
@@ -286,14 +322,20 @@ Scale 1–9. Weights: benefit W_B = 2, detriment W_D = 1, cost W_C = 1, risk W_R
 | FR-08 | `validator.py: parse_message, EXPECTED_KEYS` | `test_parse_broken_template_returns_none` (3 cases), `test_typo_in_field_name_does_not_crash` |
 | FR-09 | `validator.py: validity_rate` | `test_validity_rate_drops_cut_off_last_line` |
 | FR-10 | `train.py: __main__` | – **gap** |
-| FR-11, FR-12 | – | – (open) |
-| QR-01 | `train.py: __main__` (prints validity) | Functional suitability (correctness) | – **gap**: measured by hand, no automated test |
+| FR-11, FR-12 | – | – (open; FR-11 deferred to R3) |
+| FR-13 | `order_llm.py: generate_order` | – measured by a run (QR-08, QR-09); no unit test, because it needs the model |
+| FR-14 | `data.py: TRAIN_TEMPLATES, TEST_TEMPLATES` | `test_held_out_templates_never_in_training` |
+| FR-15 | `peft: save_pretrained`, `PeftModel.from_pretrained` (notebook, R2 cells) | – measured: evaluation ran on the adapter loaded from disk |
+| FR-16 | `order_llm.py: make_order_prompt` | `test_order_prompt_format` |
+| FR-17 | `data.py: build_request_dataset`, `REQUEST_TEMPLATES` | `test_every_value_appears_in_request` |
+| QR-01 | `train.py: __main__` (prints validity) | – **gap**: measured by hand, no automated test |
 | QR-02, QR-03, QR-05 | `train.py: train, estimate_loss` | – measured by a training run |
-| QR-06 | `model.py: GPT.forward` | Reliability (faultlessness) | `test_untrained_loss_is_near_random_guessing` |
-| QR-07 | `model.py: GPT` | Performance efficiency (resource utilization) | `test_parameter_count` |
+| QR-06 | `model.py: GPT.forward` | `test_untrained_loss_is_near_random_guessing` |
+| QR-07 | `model.py: GPT` | `test_parameter_count` |
+| QR-08…QR-12 | `tm_copilot.ipynb` (R2 cells: `evaluate`, training, adapter loading) | – measured by a run |
 | (model interface) | `model.py: GPT.forward` | `test_shapes_and_optional_loss` |
 
-Pre-RS traces: G2 → BR-01…BR-06 → FR-07, FR-08; G3 → FR-01, FR-02, FR-09, QR-02, QR-03; BR-07 → FR-11.
+Pre-RS traces: G2 → BR-01…BR-06 → FR-07, FR-08; G3 → FR-01, FR-02, FR-09, QR-02, QR-03; BR-07 → FR-11. R2: G1 → UC-5 → FR-13, FR-16, QR-08, QR-12; G3 → FR-14, QR-09; G2 → FR-17.
 
 ### 7.2 Trace graph (horizontal + vertical, one example)
 ```mermaid
@@ -350,9 +392,13 @@ Version rule: whole numbers (1.0, 2.0) = validated; increments (0.1, 1.1) = chan
 | FR-08 2.0 | 2026-12-22 | FR-08 tightened after CR-001; validated by regression test. |
 | FR-11 0.1 | 2026-12-22 | FR-11 added after CR-002; not yet validated. |
 | 1.1 | 2026-12-22 | Added glossary, sentence template, stakeholder matrix, goal tree, full UC-2, ISO 25010 tags, elicitation, validation, negotiation, assumptions/risks. Not yet validated; the content of BL-1 is unchanged. |
+| FR-11 0.2 | 2026-12-24 | Release moved from R2 to R3 (CR-002 note); content unchanged. |
+| 1.2 | 2026-12-24 | Release R2: UC-5, FR-13…FR-17, QR-08…QR-12, CO-06, CO-07, OI-6…OI-9, RK-4, RK-5, A-4, C-4, glossary terms; trace matrix extended; QR-04 re-measured. Not yet validated. |
 
 **Baseline BL-1** = this document (v1.0) + the code and the 28 passing tests in the same commit.
-Only validated versions go into a baseline. The next baseline (BL-2) is created at the end of release R2.
+Only validated versions go into a baseline.
+
+**Baseline BL-2 (proposed)** = this document + the R2 code (`data.py`, `order_llm.py`), the adapter `r2-adapter/` and the 33 passing tests in the same commit. It becomes a baseline after CCB review, which validates v1.2 as 2.0.
 
 ---
 
@@ -367,7 +413,7 @@ Process: submit CR → impact analysis (requirements, code, tests) → CCB decis
 | CR | Date | Requested by | What | Why | Importance | Affected | Decision | Release | Status |
 |---|---|---|---|---|---|---|---|---|---|
 | CR-001 | 2026-12-22 | QA engineer | Validator must not crash on misspelled field names | Real model output `Destinatoin: …` caused a `KeyError` | High (blocks QR-01 measurement) | FR-08, validator.py, test_validator.py | Accepted | R1 | **Implemented**: `EXPECTED_KEYS` check + regression test |
-| CR-002 | 2026-12-22 | ML engineer | Check uniqueness of order IDs | 163 duplicate order IDs in the 5000-message dataset; TM requires unique IDs | Medium | BR-07, FR-11, data.py, validator.py | Accepted | R2 | **Open** |
+| CR-002 | 2026-12-22 | ML engineer | Check uniqueness of order IDs | 163 duplicate order IDs in the 5000-message dataset; TM requires unique IDs | Medium | BR-07, FR-11, data.py, validator.py | Accepted | R3 (moved from R2) | **Open**: deferred on 2026-12-24, because the R2 scope was the LoRA model |
 
 ---
 
@@ -380,6 +426,10 @@ Process: submit CR → impact analysis (requirements, code, tests) → CCB decis
 | OI-3 | `dropout = 0.1` in GPTConfig is not used. | Use it in the model or remove it from the config. |
 | OI-4 | Results on Apple MPS are nondeterministic (validity varies between runs). | Report ranges; use CPU for exact reproducibility. |
 | OI-5 | Temperature 1.0 gives only 65–87 % validity. | Use T = 0.5 by default; always run the validator after generation (G2). |
+| OI-6 | The validator checks format, not truth: 7 of 50 base-model outputs were *valid* but had a wrong quantity. | Grounding check: every value in the output must appear in the request (R3). |
+| OI-7 | QR-08 and QR-09 are measured on 50 requests each. 0 errors in 50 only bounds the true error rate below ≈ 6 % (95 % confidence, rule of three). | Measure on ≥ 300 requests per set (R3). |
+| OI-8 | R2 fine-tuning and evaluation exist only as notebook cells. | Move them into a script (like `train.py`) with a fixed seed. |
+| OI-9 | Requests come from 8 phrasings and always contain all seven fields; real requests contain typos, missing fields, unknown values and several orders. | Robustness test set (R3); define the expected behaviour for incomplete requests. |
 
 ---
 
@@ -396,12 +446,18 @@ Every term below is used with exactly this meaning. Synonyms are not used (e.g. 
 | Validity rate | Share of valid order messages among all complete generated messages, in % (FR-09). |
 | Draft | A generated order message before a person confirms it (CO-05). |
 | Temperature (T) | Sampling parameter: low T = predictable output, high T = varied output. |
-| Token | The smallest unit the model reads; here one character. |
+| Token | The smallest unit the model reads: one character in R1; a sub-word piece of the base model's tokenizer in R2. |
 | Vocabulary | The set of all tokens the tokenizer knows. |
 | Loss | Cross-entropy of the model's predictions; lower is better. |
 | Planner | TM planner / dispatcher (persona P1). |
 | Baseline | A frozen, validated set of requirements + code + tests (Section 8). |
 | CR | Change request (Section 9). |
+| Planner request | A free-text instruction from a planner that contains the data for one order (UC-5). |
+| Base model | The pretrained language model that R2 adapts (Qwen3-0.6B, CO-07); its weights are not changed. |
+| LoRA | Low-rank adaptation: training small extra matrices next to frozen base-model weights. |
+| Adapter | The file with the trained LoRA weights (FR-15); it works only together with its base model. |
+| Exact match | Share of order messages that equal the expected message character by character, in % (QR-08, QR-09). |
+| Known / unseen phrasing | A request wording that is / is not used in the training data (FR-14). |
 
 ---
 
@@ -476,6 +532,7 @@ Principles: the author does not validate their own requirements; finding defects
 | C-1 | The planner wants varied drafts (higher temperature); QR-01 needs ≥ 95 % validity, which only T ≤ 0.5 reaches. | Interest conflict | Planner vs QA engineer | Compromise | Default T = 0.5 (FR-06); higher T allowed, but every draft goes through the validator (G2). |
 | C-2 | The ML engineer wants to save time on tests; the QA engineer wants ≥ 1000 messages for QR-01. | Interest conflict | ML engineer vs QA engineer | Agreement | Large measurement runs outside the unit tests; unit tests stay below 10 s (QR-04). |
 | C-3 | Use real order data for better quality vs privacy. | Value conflict | ML engineer vs data protection officer | Overruling by constraint | Only synthetic data (CO-03). |
+| C-4 | The Wiegers ranking puts the duplicate-ID check (F5) first; the evaluation suite (F2) and the agent (F4) depend on a model that reads free-text requests (F1). | Interest conflict (value vs dependency) | QA engineer vs ML engineer | Product-owner decision | F1 delivered in R2; F5 deferred to R3 (CR-002). |
 
 ---
 
@@ -485,6 +542,7 @@ Principles: the author does not validate their own requirements; finding defects
 - A-1 The order format of Section 3.4 stays stable during R1–R3.
 - A-2 Synthetic data is close enough to real orders for the validity rate to be meaningful.
 - A-3 A person reviews every draft before it reaches the TM system (CO-05).
+- A-4 A planner request contains all seven fields (true for the synthetic data, FR-17; not guaranteed in real use, OI-9).
 
 **Risks**
 
@@ -492,7 +550,9 @@ Principles: the author does not validate their own requirements; finding defects
 |---|---|---|---|
 | RK-1 | Synthetic data differs from real orders (A-2 wrong). | Validity rate looks better than in real use. | Review samples with planners; anonymized real formats later. |
 | RK-2 | Results vary between runs on Apple MPS. | QR-01 cannot be reproduced. | Measure on CPU with fixed seed (OI-4). |
-| RK-3 | Duplicate order IDs reach the TM system. | Rejected or overwritten orders. | FR-11 (R2). |
+| RK-3 | Duplicate order IDs reach the TM system. | Rejected or overwritten orders. | FR-11 (R3). |
+| RK-4 | Library versions break on a new Python release (`datasets` 4.1.1 fails on Python 3.15). | Fine-tuning cannot start. | Use tested versions (`datasets` 4.8.5); smoke-test training on a few examples before a full run. |
+| RK-5 | The adapter is loaded on a different base model. | Wrong or garbled order messages. | The adapter config records the base model ID (CO-07); load only through `PeftModel.from_pretrained`. |
 
 **Waiting room** (ideas, not planned; "can")
 - The system can suggest corrections for an invalid field instead of only rejecting it.

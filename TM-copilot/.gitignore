@@ -2,3 +2,4 @@ __pycache__/
 .pytest_cache/
 *.pt
 .deepeval/
+r2-lora-out/
